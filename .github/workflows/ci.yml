@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Check Go formatting
+        run: |
+          files=$(gofmt -l cmd internal tests)
+          if [ -n "$files" ]; then
+            echo "$files"
+            exit 1
+          fi
+      - run: go vet ./...
+      - name: Install FFmpeg for conversion tests
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+      - run: go test -v -race -coverpkg=./... -cover ./tests
+      - run: go build ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t spotgrab95 .
+      - run: docker run -d --init --name spotgrab95 -p 127.0.0.1:8765:8765 spotgrab95
+      - name: Check the page and static assets
+        run: |
+          for path in / /app.js /style.css; do
+            curl -fsS --retry 8 --retry-connrefused --retry-delay 1 --max-time 10 "http://127.0.0.1:8765$path" -o asset
+            test -s asset
+          done
+      - if: failure()
+        run: docker logs spotgrab95
+      - if: always()
+        run: docker rm -f spotgrab95

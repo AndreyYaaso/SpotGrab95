@@ -1,5 +1,8 @@
 # SpotGrab95
 
+[![CI](https://github.com/AndreyYaaso/SpotGrab95/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AndreyYaaso/SpotGrab95/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/AndreyYaaso/SpotGrab95/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/AndreyYaaso/SpotGrab95/actions/workflows/codeql.yml)
+
 > **Note:** this project is fully vibe-coded. It works and has been tested, but it comes
 > with no guarantees — review the code before relying on it.
 
@@ -12,67 +15,55 @@
 </p>
 
 
-Paste a Spotify track (or playlist) link, get the audio in the format you choose.
-Everything runs locally: a small FastAPI server and a TypeScript UI, with `yt-dlp` and
-`ffmpeg` doing the actual search and download. No third-party APIs or API keys are
-required — only the public Spotify pages (embed / oEmbed) and YouTube.
+SpotGrab95 is a local Go server and TypeScript interface for working with Spotify
+track and playlist links. It reads metadata from Spotify, finds matching sources
+with `yt-dlp` and converts audio with FFmpeg. Public previews work without an API key.
+See [Playlist pages](#playlist-pages) for lists longer than 100 tracks.
 
-**Local address:** Whether you use Docker Compose or `npm start`, SpotGrab95 runs on your computer at **[http://127.0.0.1:8765/](http://127.0.0.1:8765/)**.
+With Docker or `npm start`, SpotGrab95 runs locally at **[http://127.0.0.1:8765/](http://127.0.0.1:8765/)**.
 
-## Running with Docker Compose
+## Tech stack
 
-Start Docker Desktop and run `docker compose up --build` in the project folder.
-Open http://127.0.0.1:8765/ exactly as shown. The server checks the host and origin.
-Stop any local server on port 8765 first. Files are saved by the browser.
-Run `docker compose down` from the same folder to remove the container.
+| Layer | Tools and responsibilities |
+|---|---|
+| Backend and CLI | Go 1.24+ (1.26 in Docker and CI), standard library HTTP server, goroutines, cancellation via contexts and ZIP archives |
+| Browser | HTML, CSS and TypeScript in strict mode, native DOM and Fetch APIs |
+| Frontend build | Node.js 24 in Docker and CI, npm, esbuild and the TypeScript compiler |
+| Spotify metadata | Public embed and oEmbed pages, optional Web API access with OAuth 2.0 and PKCE, local JSON import |
+| Media | yt-dlp for source search and retrieval, FFmpeg for conversion and tags. The Docker image includes Python 3.11 for yt-dlp. |
+| Packaging | Multi-stage Dockerfile |
+| Testing and automation | Go tests and race detector, Playwright browser test, GitHub Actions and CodeQL |
 
-## Running the web app
+## Running with Docker
 
-Requirements (Windows, Linux and macOS are all supported):
+Start Docker and run these commands from the project folder with port 8765 free.
 
-- Python 3.9+
-- Node.js 20+ (22.6+ to run `test.ts` directly)
-- `ffmpeg` in `PATH`
-- `yt-dlp` (installed via pip or as an executable)
-
-First go to the project directory — the folder that contains this `README.md`.
-All commands below are run from there; no absolute paths are needed.
-
-**Windows (PowerShell / cmd):**
-
-```powershell
-npm.cmd ci
-python -m pip install -r requirements.txt
-npm.cmd start
+```bash
+docker build -t spotgrab95 .
+docker run -d --init --name spotgrab95 -p 127.0.0.1:8765:8765 spotgrab95
 ```
 
-**Linux / macOS (bash):**
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Your browser saves the files.
+Use `docker stop spotgrab95` to stop the container, `docker start spotgrab95` to
+start it again and `docker logs -f spotgrab95` to follow logs. After code changes,
+stop the container, run `docker rm spotgrab95` and repeat the build and run commands.
+
+## Running the web app locally
+
+Install Go 1.24+, Node.js 22.6+ with npm, FFmpeg and yt-dlp with its default
+dependencies. Make sure both executables are on PATH.
 
 ```bash
 npm ci
-python3 -m pip install -r requirements.txt
 npm start
 ```
 
-If `python` is not available on Linux, either use `python3` or create a virtual
-environment and run everything from it (`python3 -m venv .venv && . .venv/bin/activate`).
-Note that `npm start` calls `python webapp.py`, so on distros without a `python` alias
-activate a venv first or run `npm run build && python3 webapp.py`.
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Use Ctrl+C to stop.
+The start script builds the TypeScript client into `dist/` and runs `go run ./cmd/spotgrab serve`.
+Run it from the project folder with the SpotGrab95 container stopped.
 
-System packages on Debian/Ubuntu:
-
-```bash
-sudo apt install ffmpeg python3 python3-pip nodejs npm
-```
-
-Then open **http://127.0.0.1:8765/**.
-
-`npm start` runs `webapp.py` on `127.0.0.1:8765`; the server compiles `app.ts` to
-JavaScript in memory with esbuild (via Node.js) on startup, so there are no `.js` files
-in the project. `npm run build` performs the same compilation and reports the bundle size.
-To restart, stop the process listening on port 8765 and run the command again. Do not
-keep another server (for example `python -m http.server`) on the same port: it will serve
-the page without the API and the app will look broken.
+Run `go build ./cmd/spotgrab` to build the CLI. Web mode also requires `dist/` in the working
+directory. Docker builds both parts and includes Python for yt-dlp.
 
 ## Using the web app
 
@@ -101,34 +92,50 @@ the page without the API and the app will look broken.
 5. A single track is saved as `<Artist> - <Title>.<ext>`; multiple tracks go into
    `SpotiDL.zip`.
 
-Temporary files live in the OS temp directory (e.g. `%TEMP%\spotidl-*` on Windows,
-`/tmp/spotidl-*` on Linux) and are removed after the file is sent or the request is
-cancelled. Leftovers from crashed runs are cleaned up on server start.
+Temporary files live in the OS temp directory (e.g. `%TEMP%\spotgrab-*` on Windows,
+`/tmp/spotgrab-*` on Linux) and are removed after the file is sent or the request is
+cancelled.
 
-No accounts, tokens, cookies or environment variables are needed — the web app only uses
-public Spotify pages and plain yt-dlp requests.
+### Playlist pages
+
+**The public Spotify embed used by SpotGrab95 only shows the first 100 playlist
+entries.** This is a preview limit. A playlist can contain more tracks.
+Album links are currently unsupported. To see entries 101 and beyond, choose
+**Next** below the list and connect Spotify or open a Spotify playlist export
+(`Playlist1.json`).
+For the live API, register http://127.0.0.1:8765/ as an exact redirect URI in
+the Spotify developer dashboard, enter the public Client ID and choose Connect
+Spotify. The browser uses PKCE and keeps the access token in memory. Do not enter
+a client secret. API access depends on the app and playlist permissions.
+
+Previous and Next move through 100 entries at a time. Selections and ZIP exports
+are per page. Imported JSON stays in the browser while browsing.
 
 ## Project layout
 
 | File | Description |
 |---|---|
-| `webapp.py` | FastAPI server: serves the page, fetches Spotify metadata, handles `POST /save` (download via yt-dlp, convert with ffmpeg), cleans up temp files |
-| `index.html` | Page markup and styles (Windows 95 look), including the download dialog |
-| `app.ts` | Client logic (TypeScript): link parsing, track list, selection, dialog, download. Compiled in memory by `webapp.py` with esbuild — no `.js` sources or build artifacts in the project |
-| `spotidl.py` | Core engine: Spotify metadata, YouTube search and candidate scoring, download, tags/cover via mutagen. Also usable as a CLI |
-| `test.ts` | Live Playwright smoke test of the web app (TypeScript, run with Node.js 22.6+) |
-| `test_web.py` | Unit tests: metadata notices and match scoring on a playlist sample |
-| `downloads/` | Output folder for the CLI (not used by the web app) |
-| `PLAN.md` | Task notes and current state |
-| `package.json` | `build` / `start` / `test` / `test:live` scripts and dev dependencies |
-| `requirements.txt` | Python dependencies (fastapi, uvicorn, yt-dlp, mutagen) |
+| `cmd/spotgrab/main.go` | CLI entry point and server startup |
+| `internal/server/` | HTTP handlers, validation, concurrent exports and ordered ZIP archives |
+| `internal/model/` | Track data shared across packages |
+| `internal/spotify/` | Spotify link resolution and track and playlist metadata |
+| `internal/youtube/` | Search, candidate ranking and URL validation |
+| `internal/media/` | Format presets, conversion and metadata tags |
+| `internal/process/` | External processes and cancellation on Windows and Unix |
+| `web/index.html` and `web/css/style.css` | Markup and styles |
+| `web/src/` | TypeScript entry point, API calls, playlist pages, authentication and UI helpers |
+| `tests/` | All Go tests, the playlist benchmark and the Playwright browser test (`test.ts`) |
+| `dist/` | Generated web assets served by Go |
+| `.github/workflows/` | CI and CodeQL workflows |
+| `downloads/` | Default CLI output folder |
 
 ### Server routes
 
 | Route | Description |
 |---|---|
-| `GET /` | `index.html` |
-| `GET /app.js` | client bundle, compiled from `app.ts` in memory on request |
+| `GET /` | `web/index.html` |
+| `GET /style.css` | Web interface styles |
+| `GET /app.js` | client bundle, compiled from `web/src/app.ts` by esbuild before startup |
 | `GET /resolve?url=...` | normalises any Spotify link/URI/ID to `{kind, key}` (including short links) |
 | `GET /track/<id>` | track metadata: `{rows: [{title, artist, seconds, id}], notice}` |
 | `GET /playlist/<id>` | playlist tracks from the public Spotify embed page (up to 100 entries) |
@@ -140,28 +147,27 @@ cache headers.
 
 ## CLI
 
-The original command-line tool uses the same engine. Run it from the project
-directory; on Linux use `python3` instead of `python` if needed.
+The CLI shares the Go engine with the web server. Run these commands from the project folder.
 
 ```bash
 # default: best video (max resolution) + best audio, mp4
-python spotidl.py "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
+go run ./cmd/spotgrab "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
 
 # audio only
-python spotidl.py "https://open.spotify.com/track/..." -f mp3
-python spotidl.py "https://open.spotify.com/track/..." -f opus
+go run ./cmd/spotgrab "https://open.spotify.com/track/..." -f mp3
+go run ./cmd/spotgrab "https://open.spotify.com/track/..." -f opus
 
 # pick manually from the top 5 candidates
-python spotidl.py "https://open.spotify.com/track/..." --choose
+go run ./cmd/spotgrab "https://open.spotify.com/track/..." --choose
 
 # multiple tracks and a custom output folder
-python spotidl.py "spotify:track:..." "https://open.spotify.com/intl-ru/track/..." -o ~/Music
+go run ./cmd/spotgrab "spotify:track:..." "https://open.spotify.com/intl-ru/track/..." -o ~/Music
 
 # see what matches without downloading
-python spotidl.py "https://open.spotify.com/track/..." --dry-run --show-candidates
+go run ./cmd/spotgrab "https://open.spotify.com/track/..." --dry-run --show-candidates
 
 # a plain text query also works
-python spotidl.py "Rick Astley - Never Gonna Give You Up"
+go run ./cmd/spotgrab "Rick Astley - Never Gonna Give You Up"
 ```
 
 Files are saved to `./downloads/<Artist> - <Title>.<ext>` (`-o` or `--outdir` changes the
@@ -197,7 +203,7 @@ folder; any path works, e.g. `-o ~/Music`).
 1. A track ID is extracted from the link. Supported: `open.spotify.com/track/<id>`,
    `intl-xx` and `embed` variants, `spotify:track:`, short `spotify.link`/`spoti.fi`
    links, and a bare 22-character ID.
-2. Metadata (title, artists, duration, release date, 640×640 cover) is taken from the
+2. Metadata (title, artists, duration, release date, cover URL) is taken from the
    Spotify embed page (`__NEXT_DATA__`), with oEmbed as a fallback. The embed endpoint
    occasionally returns 504, so the code retries with short timeouts before falling back.
 3. `yt-dlp` searches YouTube (`ytsearch8:<artist> - <title>`).
@@ -208,27 +214,63 @@ folder; any path works, e.g. `-o ~/Music`).
 5. Download: via `yt-dlp` (CLI `best` uses `bv*+ba/b` sorted by `res,fps,br`, merged to
    mp4). The web app always fetches the best audio stream (`opus`) and converts it with
    `ffmpeg` to the selected format.
-6. Tags and cover (CLI, when `mutagen` is installed): title, artist, album, release date,
-   genre, composer, lyricist, label, Spotify cover, source link; album/label/composer are
-   enriched from the YouTube Music auto-description (`Provided to YouTube by ...`).
-   The web app converts without metadata (`-map_metadata -1`).
+6. The CLI uses yt-dlp metadata and thumbnails. FFmpeg adds available track tags and Spotify artwork where supported. Opus uses the source thumbnail. Web exports strip metadata.
 
-## Tests
+## Tests and CI
+
+After `npm ci`, run `npm test` to build the client and run the six Go tests.
+The tests use local fixtures. Install FFmpeg to include audio conversion.
+
+| Test | What it checks |
+|---|---|
+| `TestMetadata` | Spotify IDs, links, URIs and parsing of track and playlist metadata |
+| `TestRanking` | Match ranking and rejection of unrelated video hosts |
+| `TestSave` | Request validation, error responses, file cleanup and ZIP entries |
+| `TestConversion` | Encoding and decoding a synthetic tone with all eight web presets |
+| `TestParallelOrder` | Worker limit and ZIP order when tracks finish out of order |
+| `TestParallelFailure` | Cancellation and cleanup of running workers after an export fails |
+
+### Additional checks
 
 ```bash
-npm test                # check that app.ts compiles + unit tests for webapp metadata
-python3 -X utf8 -m unittest test_web.Notice
-node test.ts            # live smoke test (server must be running, needs Chrome and network)
+npm run typecheck
+go vet ./...
+go test -v -race -cover "-coverpkg=./..." ./tests
+go test -run '^$' -bench BenchmarkPlaylist -benchtime=1x ./tests
 ```
 
-On Windows use `npm.cmd` and `python` instead of `npm` and `python3`.
+The race detector requires a supported architecture and cgo. The benchmark
+simulates nine tracks with 100 ms of latency each. It measures scheduling and
+archive creation, independent of network speed.
+
+The optional `npm run test:live` exercises the download dialog in Chrome.
+It requires a running server and network access. CI skips this test.
+
+### GitHub Actions
+
+Pushes to `main` and pull requests start two workflows. Both support manual runs.
+
+| Workflow | Checks |
+|---|---|
+| [CI](.github/workflows/ci.yml) | Three parallel jobs check Go, type-check and bundle the UI, and start a Docker container to verify the HTML, JavaScript and CSS responses. |
+| [CodeQL](.github/workflows/codeql.yml) | Scans Go and JavaScript/TypeScript with extended security queries. Also runs every Monday at 04:27 UTC. |
+
+The badges show workflow status on `main`. Review individual findings in the repository’s code scanning alerts.
 
 ## Limitations and tips
 
-- Tracks and playlists are supported; albums are not.
-- Playlists are read from the public Spotify embed page and may be truncated at the first
-  100 tracks.
-- The web app works without cookies or tokens. If YouTube asks to sign in or complains
+- The web app accepts track and playlist links. See [Playlist pages](#playlist-pages)
+  for the 100-entry preview limit and options for longer playlists.
+- Each web export accepts up to 100 selected tracks. The server processes up to
+  three tracks concurrently across browser tabs. These limits apply to batches
+  and concurrent work. SpotGrab95 has no daily per-IP counter for individual tracks.
+- External services can still throttle requests. The [Spotify Web API](https://developer.spotify.com/personal/documentation/web-api/concepts/rate-limits-personal)
+  applies quotas and short-term rate limits. Public embed requests are separate
+  from Web API calls. [YouTube](https://github.com/yt-dlp/yt-dlp/wiki/Extractors)
+  may limit a guest session or account, and [IP-based restrictions](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#http-error-429-too-many-requests-or-402-payment-required)
+  can affect users sharing a connection. If you get HTTP 429, pause requests and
+  respect the server's `Retry-After` header when present.
+- Public previews work without signing in. If YouTube asks to sign in or complains
   about a bot, update `yt-dlp`; the CLI additionally accepts `--cookies` /
   `--cookies-from-browser` flags.
 - If the log says `No supported JavaScript runtime could be found`, install Node.js, Deno

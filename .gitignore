@@ -42,3 +42,13 @@ Thumbs.db
 test-results/
 playwright-report/
 .pytest_cache/
+
+/dist/
+/spotgrab95
+/spotgrab95.exe
+
+# Local development plan
+/PLAN.md
+
+/spotgrab
+/spotgrab.exe

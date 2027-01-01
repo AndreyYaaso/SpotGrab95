@@ -1,9 +1,11 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpotiDL — Track Manager</title>
-<style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:12px;background:#515171;font:16px "Trebuchet MS",Arial,sans-serif;color:#101010}
 main{width:min(800px,100%);min-width:0;background:#aeaaae;border:1px solid black;box-shadow:0 0 15px black}
-header{background:black;color:white;text-align:center;font:bold 13px/21px Arial;border:1px outset #999}
+header{display:grid;grid-template-columns:23px 1fr 23px;background:black;color:white;text-align:center;font:bold 13px/21px Arial}
+header span,header::before,header::after{border:1px outset #999}
+header::before,header::after{content:"";pointer-events:none;background-repeat:no-repeat;background-position:center}
+header::before{background-image:linear-gradient(white 3px,transparent 3px 9px,white 9px),linear-gradient(to right,white 1px,transparent 1px 9px,white 9px);background-size:10px 10px}
+header::after{background-image:linear-gradient(45deg,transparent 42%,white 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,white 42% 58%,transparent 58%);background-size:10px 10px}
 h1{display:flex;align-items:center;margin:22px 18px 16px;font:bold 48px Arial;text-shadow:0 4px 4px #666;color:black;letter-spacing:-2px}
 h1 svg{margin-right:12px;filter:drop-shadow(2px 3px 2px #666)}h1 span{color:white}
 h2{font-size:26px;margin:18px 0 8px}
@@ -58,51 +60,11 @@ form label{font-weight:bold}
 .cand a:visited{color:#551a8b}
 .cand.picked{background:#c1d1be}
 .cand-info{color:#3a3a3a;font-size:12px}
-</style>
-<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg"><defs>
-<symbol id="disc" viewBox="0 0 32 32"><g stroke="black" stroke-width="1" shape-rendering="crispEdges"><circle cx="13" cy="18" r="12" fill="#aaa"/><circle cx="12" cy="17" r="11" fill="#eee"/><path fill="#00ffff" stroke="none" d="M12 17L2 13L7 8Z M12 17L22 21L18 26Z"/><path fill="#ff80ff" stroke="none" d="M12 17L7 26L3 23Z M12 17L17 8L21 11Z"/><circle cx="12" cy="17" r="3" fill="white"/><path fill="#000080" d="M18 6L30 2V19Q30 23 24 22Q20 19 27 17V8L21 10V23Q20 27 14 26Q11 22 18 21Z"/></g></symbol>
-</defs></svg>
-<main><header>SpotiDL — Track Manager</header>
-<h1><svg width="56" height="56"><use href="#disc"/></svg>Spoti<span>DL</span></h1>
-<article>
-<form class="flex">
-  <label for="url">Spotify URL</label>
-  <input id="url" type="url" required placeholder="Paste a track or playlist link" aria-label="Spotify URL">
-</form>
-<span id="status" role="status"></span>
-<section id="results" hidden>
-  <div id="multi" class="flex" hidden>
-    <button id="all">Select available</button>
-    <button id="none">Clear selection</button><span id="info"></span>
-  </div>
-  <div id="notice" hidden></div>
-  <div id="list">
-    <div class="head"><span>Track</span><span>Artist</span><span>Length</span></div>
-    <div id="rows"></div>
-  </div>
-</section>
-<div class="flex bottom">
-  <span class="spacer"></span>
-  <label for="format">Format</label>
-  <select id="format">
-    <option value="flac">FLAC</option>
-    <option value="wav">WAV · 16-bit</option>
-    <option value="wav24">WAV · 24-bit</option>
-    <option value="mp3">MP3 · 320 kbps</option>
-    <option value="mp3-256">MP3 · 256 kbps</option>
-    <option value="mp3-192">MP3 · 192 kbps</option>
-    <option value="mp3-128">MP3 · 128 kbps</option>
-    <option value="ogg">OGG · Vorbis</option>
-  </select>
-  <button id="save" disabled>Save</button>
-</div>
-</article>
-<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dlg-title">
-  <div class="dialog">
-    <div class="titlebar"><span id="dlg-title">SpotiDL</span><button id="dlg-x" type="button" aria-label="Close">×</button></div>
-    <div class="dlg-body"><svg width="32" height="32"><use href="#disc"/></svg><p id="dlg-text"></p></div>
-    <div id="dlg-progress" class="dlg-progress" role="progressbar" aria-label="Downloading"></div>
-    <div class="dlg-buttons"><button id="dlg-ok" type="button">OK</button><button id="dlg-cancel" type="button">Cancel</button></div>
-  </div>
-</div>
-</main><script src="/app.js"></script></html>
+.icon-defs{position:absolute}
+#pager{display:flex;align-items:center;justify-content:space-between;gap:6px;font:13px Arial;margin-bottom:12px}
+#pager button{padding:6px 10px}
+#page-label{text-align:center}
+#connect{border:1px inset #eee;padding:10px;margin:8px 0 14px;font:14px Arial;overflow-wrap:anywhere}
+#client{padding:6px;flex:1;min-width:120px}
+#connect input,#library{max-width:100%}
+#library{display:block;margin-top:8px}

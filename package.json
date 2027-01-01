@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "python -c \"import webapp; print('app.ts bundled:', len(webapp.bundle_js()), 'bytes')\"",
-    "start": "python webapp.py",
-    "test": "npm run build && python -X utf8 -m unittest test_web.Notice",
-    "test:live": "node test.ts"
+    "build": "esbuild web/src/app.ts --bundle --target=es2020 --outfile=dist/app.js && node -e \"const fs=require('node:fs');fs.copyFileSync('web/index.html','dist/index.html');fs.copyFileSync('web/css/style.css','dist/style.css')\"",
+    "start": "npm run build && go run ./cmd/spotgrab serve",
+    "test": "npm run build && go test ./...",
+    "test:live": "node tests/test.ts",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

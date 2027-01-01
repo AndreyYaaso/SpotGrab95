@@ -1,19 +1,14 @@
-type Candidate = { id: string, title: string, channel: string, seconds: number, views: number, url: string, score: number }
-type Track = {
-  title: string, artist: string, seconds: number, id?: string,
-  candidates?: Candidate[],
-  sourceState?: "idle" | "loading" | "done" | "error",
-  chosen?: string,
-}
-type ResponseData = { rows: Track[], notice: string }
+import { readJSON, saveTracks, type Track, type Candidate, type ResponseData } from "./api"
+import { get, fmtTime, fmtViews, modal, dlgOk, dlgCancel, dlgX, showModal, hideModal } from "./ui"
+import { fetchPage, splitPages, SessionExpired, type Page } from "./playlist"
+import { authorize, readLogin, exchange } from "./auth"
 
-const get = (id: string) => document.getElementById(id)!
 const link = get("url") as HTMLInputElement
 const format = get("format") as HTMLSelectElement
 const save = get("save") as HTMLButtonElement
 const list = get("rows")
 const statusLine = get("status")
-const selected = new Set<number>()
+let selected = new Set<number>()
 let tracks: Track[] = []
 let playlist = false
 let request: AbortController | undefined
@@ -26,7 +21,7 @@ function update() {
   save.disabled = busy || n === 0
   save.textContent = busy ? "Downloading…" : n > 1 ? "Save ZIP" : "Download"
   get("info").textContent = playlist
-    ? n+" of "+tracks.length+" selected"
+    ? n+" of "+tracks.length+" selected on this page"
     : tracks.length ? "1 track" : ""
   ;(get("all") as HTMLButtonElement).disabled = !available || n === available
   ;(get("none") as HTMLButtonElement).disabled = !n
@@ -36,19 +31,14 @@ function update() {
     : "Ready to download "+n+" tracks in one ZIP."
 }
 
-function fmtTime(seconds: number) {
-  return seconds ? Math.floor(seconds / 60)+":"+String(Math.round(seconds) % 60).padStart(2,"0") : "—"
+const searches = new Map<Track, Promise<void>>()
+function loadCandidates(index: number) {
+  const track = tracks[index]
+  if (!track || searches.has(track)) return
+  searches.set(track, searchCandidates(index).finally(() => searches.delete(track)))
 }
 
-function fmtViews(n: number) {
-  if (!n) return ""
-  if (n >= 1e9) return (n / 1e9).toFixed(1)+"B"
-  if (n >= 1e6) return (n / 1e6).toFixed(1)+"M"
-  if (n >= 1e3) return (n / 1e3).toFixed(0)+"K"
-  return String(n)
-}
-
-async function loadCandidates(index: number) {
+async function searchCandidates(index: number) {
   const t = tracks[index]
   if (!t || t.sourceState === "loading" || t.sourceState === "done") return
   const signal = request?.signal
@@ -58,9 +48,7 @@ async function loadCandidates(index: number) {
     title: t.title, artist: t.artist, seconds: String(t.seconds || 0), limit: "4",
   })
   try {
-    const res = await fetch("/candidates?"+params.toString(), {signal, cache:"no-store"})
-    if (!res.ok) throw Error()
-    const data: {rows: Candidate[]} = await res.json()
+    const data = await readJSON<{rows:Candidate[]}>("/candidates?"+params.toString(),signal)
     if (signal?.aborted) return
     t.candidates = data.rows
     t.chosen = data.rows[0]?.url
@@ -125,6 +113,7 @@ function renderSources(row: HTMLElement, t: Track, i: number) {
 }
 
 function render() {
+  pager()
   get("results").hidden = !tracks.length
   get("multi").hidden = !playlist
 
@@ -167,7 +156,14 @@ async function load() {
   request = new AbortController()
   const {signal} = request
   tracks = []
-  selected.clear()
+  pages.clear()
+  page = 0
+  paging = false
+  selected = new Set()
+  get("results").inert = false
+  get("connect").hidden = library.hidden = true
+  library.onchange = null
+  link.placeholder = "Paste a track or playlist link"
   playlist = false
   get("notice").hidden = true
   render()
@@ -182,9 +178,7 @@ async function load() {
   if (!match) {
     statusLine.textContent = "Resolving link…"
     try {
-      const r = await fetch("/resolve?url="+encodeURIComponent(url), {signal, cache:"no-store"})
-      if (!r.ok) throw Error()
-      const resolved: {kind: string, key: string} = await r.json()
+      const resolved = await readJSON<{kind:string,key:string}>("/resolve?url="+encodeURIComponent(url),signal)
       match = ["", resolved.kind, resolved.key] as unknown as RegExpMatchArray
     } catch {
       if (signal.aborted) return
@@ -196,12 +190,12 @@ async function load() {
   if (signal.aborted) return
   statusLine.textContent = "Loading "+match[1]+"…"
   try {
-    const res = await fetch("/"+match[1]+"/"+match[2], {signal, cache:"no-store"})
-    if (!res.ok) throw Error()
-    const data: ResponseData = await res.json()
+    const data = await readJSON<ResponseData>("/"+match[1]+"/"+match[2],signal)
     if (signal.aborted) return
     playlist = match[1] === "playlist"
     tracks = data.rows
+    key = match[2]
+    if (playlist) pages.set(0,{rows:tracks,selected,more:tracks.length===100})
     if (!playlist && tracks.length) selected.add(0)
     get("notice").textContent = data.notice
     get("notice").hidden = !data.notice
@@ -233,30 +227,132 @@ function openLinkedTrack() {
   }
 }
 window.onhashchange = openLinkedTrack
-openLinkedTrack()
+let pages = new Map<number, Page>()
+let page = 0, key = "", paging = false
+let token = ""
+const previous = get("prev") as HTMLButtonElement
+const next = get("next") as HTMLButtonElement
+const clientID = get("client") as HTMLInputElement
+const library = get("library") as HTMLSelectElement
+const fileInput = get("import") as HTMLInputElement
 
-const modal = get("modal")
-const dlgText = get("dlg-text")
-const dlgProgress = get("dlg-progress")
-const dlgOk = get("dlg-ok") as HTMLButtonElement
-const dlgCancel = get("dlg-cancel") as HTMLButtonElement
-const dlgX = get("dlg-x") as HTMLButtonElement
+function pager() {
+  const p = pages.get(page)
+  get("pager").hidden = !playlist || !p || (!page && !p.more)
+  if (!p) return
+  previous.disabled = paging || page === 0
+  next.disabled = paging || !p.more
+  const count = p.total ? " of " + Math.ceil(p.total / 100) : ""
+  get("page-label").textContent = paging ? "Loading…" : "Page " + (page+1) + count +
+    " · " + (page*100+1) + "–" + (page*100+p.rows.length)
+}
+function message(text: string) {
+  get("notice").hidden = !text
+  get("notice").textContent = text
+}
+function showPage(n: number) {
+  const p = pages.get(n)!
+  page = n
+  tracks = p.rows
+  selected = p.selected
+  get("connect").hidden = true
+  message("")
+  render()
+  get("list").scrollTop = 0
+}
+async function changePage(n: number) {
+  if (paging || busy || n < 0) return
+  if (pages.has(n)) return showPage(n)
+  if (!token) {
+    get("connect").hidden = false
+    clientID.focus()
+    return
+  }
+  const signal = request!.signal
+  paging = true
+  pager()
+  get("results").inert = true
+  try {
+    const {data,rows} = await fetchPage(key,n,token,signal)
+    if (signal.aborted) return
+    if (!rows.length) {
+      if (!data.items.length) pages.get(page)!.more = false
+      message(data.items.length ? "No available tracks on this page." : "End of playlist.")
+      return
+    }
+    pages.set(n,{rows,selected:new Set(),more:!!data.next,total:data.total})
+    for (const p of pages.values()) p.total = data.total
+    showPage(n)
+  } catch (e) {
+    if (!signal.aborted) {
+      if (e instanceof SessionExpired) token = ""
+      message(e instanceof Error ? e.message : "Could not load this page.")
+      get("connect").hidden = false
+    }
+  } finally {
+    if (!signal.aborted) {
+      get("results").inert = false
+      paging = false
+      pager()
+    }
+  }
+}
+previous.onclick = () => void changePage(page-1)
+next.onclick = () => void changePage(page+1)
 
-function showModal(text: string, mode: "wait" | "ready" | "error") {
-  modal.hidden = false
-  dlgText.textContent = text
-  dlgProgress.hidden = mode !== "wait"
-  dlgOk.hidden = mode === "wait"
-  dlgOk.textContent = mode === "ready" ? "Save" : "OK"
-  dlgCancel.hidden = mode === "error"
-  dlgCancel.textContent = "Cancel"
-  if (mode !== "wait") dlgOk.focus()
+get("login").onclick = async () => {
+  const client_id = clientID.value.trim()
+  if (!/^[a-z0-9]{32}$/i.test(client_id)) return message("Enter your 32-character Spotify Client ID.")
+  await authorize({client_id,key,rows:pages.get(0)!.rows,selection:[...pages.get(0)!.selected],target:page+1})
+}
+async function resumeLogin() {
+  const a = readLogin()
+  if (!a) return openLinkedTrack()
+  key = a.key
+  link.value = "https://open.spotify.com/playlist/"+key
+  playlist = true
+  request = new AbortController()
+  const {signal} = request
+  pages.set(0,{rows:a.rows,selected:new Set<number>(a.selection),more:true})
+  showPage(0)
+  clientID.value = a.client_id
+  try {
+    const accessToken = await exchange(a,signal)
+    if (signal.aborted) return
+    token = accessToken
+    await changePage(a.target)
+  } catch {
+    if (!signal.aborted) message("Spotify connection failed. Click Next to retry.")
+  }
 }
 
-function hideModal() {
-  modal.hidden = true
+fileInput.onchange = async () => {
+  const file = fileInput.files?.[0]
+  if (!file) return
+  const signal = request!.signal
+  try {
+    const data = JSON.parse(await file.text())
+    if (signal.aborted) return
+    const sets = (data.playlists ?? [data]).filter((p:any)=>Array.isArray(p.items))
+    if (!sets.length) throw Error()
+    library.replaceChildren(...sets.map((p:any,i:number)=>new Option(p.name || "Playlist "+(i+1),String(i))))
+    library.hidden = sets.length<2
+    function importPage() {
+      const p = sets[library.selectedIndex]
+      const rows:Track[] = p.items.filter((v:any)=>typeof v.track?.trackName==="string")
+        .map(({track:t}:any)=>({title:t.trackName,artist:t.artistName || "",seconds:0,id:t.trackUri?.split(":").pop()}))
+      if (!rows.length) return message("No tracks found in this Spotify export.")
+      pages = splitPages(rows)
+      showPage(0)
+      link.value = ""
+      link.placeholder = "Local playlist · "+(p.name || file!.name)
+    }
+    library.onchange = importPage
+    importPage()
+  } catch { if (!signal.aborted) message("Choose a Spotify playlist export in JSON format.") }
+  fileInput.value = ""
 }
-
+void resumeLogin()
 save.onclick = async () => {
   if (busy || !selected.size) return
   const batch = tracks.filter((_, i) => selected.has(i))
@@ -289,27 +385,10 @@ save.onclick = async () => {
 
   showModal("Wait please, we are downloading…", "wait")
   try {
-    const response = await fetch("/save", {
-      method:"POST", headers:{"Content-Type":"application/json"},
-      signal: controller.signal,
-      body:JSON.stringify({format:format.value, tracks:batch.map(t => ({id:t.id, title:t.title, artist:t.artist, url:t.chosen ?? null}))})
-    })
-    if (!response.ok) {
-      const status = ("HTTP " + response.status + " " + response.statusText).trim()
-      const body = (await response.text()).trim()
-      let detail = body.startsWith("<") ? "Unexpected HTML response from /save" : body
-      try {
-        const data = JSON.parse(body)
-        if (typeof data?.detail === "string") detail = data.detail
-        if (Array.isArray(data?.detail)) {
-          detail = data.detail.map((item: {msg: string}) => item.msg).join(", ")
-        }
-      } catch {
-        // Keep plain-text errors from the server.
-      }
-      throw Error(detail ? status + ": " + detail.slice(0, 400) : status)
-    }
-    blobUrl = URL.createObjectURL(await response.blob())
+    // Reuse any variant search already started by the UI.
+    await Promise.all(batch.map(t => searches.get(t)))
+    if (controller.signal.aborted) return
+    blobUrl = URL.createObjectURL(await saveTracks(batch,format.value,controller.signal))
     if (controller.signal.aborted) { URL.revokeObjectURL(blobUrl); blobUrl = ""; return }
     showModal("Download ready: "+filename, "ready")
     dlgOk.onclick = () => {
@@ -341,4 +420,3 @@ window.addEventListener("keydown", event => {
     dlgCancel.click()
   }
 })
-

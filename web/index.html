@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpotiDL — Track Manager</title>
+<link rel="stylesheet" href="/style.css">
+<svg width="0" height="0" class="icon-defs" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="disc" viewBox="0 0 32 32"><g stroke="black" stroke-width="1" shape-rendering="crispEdges"><circle cx="13" cy="18" r="12" fill="#aaa"/><circle cx="12" cy="17" r="11" fill="#eee"/><path fill="#00ffff" stroke="none" d="M12 17L2 13L7 8Z M12 17L22 21L18 26Z"/><path fill="#ff80ff" stroke="none" d="M12 17L7 26L3 23Z M12 17L17 8L21 11Z"/><circle cx="12" cy="17" r="3" fill="white"/><path fill="#000080" d="M18 6L30 2V19Q30 23 24 22Q20 19 27 17V8L21 10V23Q20 27 14 26Q11 22 18 21Z"/></g></symbol>
+</defs></svg>
+<main><header><span>SpotiDL — Track Manager</span></header>
+<h1><svg width="56" height="56"><use href="#disc"/></svg>Spoti<span>DL</span></h1>
+<article>
+<form class="flex">
+  <label for="url">Spotify URL</label>
+  <input id="url" type="url" required placeholder="Paste a track or playlist link" aria-label="Spotify URL">
+</form>
+<span id="status" role="status"></span>
+<section id="results" hidden>
+  <div id="multi" class="flex" hidden>
+    <button id="all">Select available</button>
+    <button id="none">Clear selection</button><span id="info"></span>
+  </div>
+  <select id="library" aria-label="Imported playlist" hidden></select>
+  <div id="notice" hidden></div>
+  <div id="list">
+    <div class="head"><span>Track</span><span>Artist</span><span>Length</span></div>
+    <div id="rows"></div>
+  </div>
+  <nav id="pager" aria-label="Playlist pages" hidden>
+    <button id="prev" type="button">‹ Previous</button>
+    <span id="page-label" aria-live="polite"></span>
+    <button id="next" type="button">Next ›</button>
+  </nav>
+  <div id="connect" hidden>
+    <p>Spotify shows up to 100 tracks in preview mode. To load more, register <code>http://127.0.0.1:8765/</code> as a redirect URI in your <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">Spotify app</a>.</p>
+    <div class="flex"><input id="client" placeholder="Spotify Client ID" aria-label="Spotify Client ID" maxlength="32" autocomplete="off">
+    <button id="login" type="button">Connect Spotify</button></div>
+    <p>Or open a Spotify playlist export (.json) locally.</p>
+    <input id="import" type="file" accept=".json">
+  </div>
+</section>
+<div class="flex bottom">
+  <span class="spacer"></span>
+  <label for="format">Format</label>
+  <select id="format">
+    <option value="flac">FLAC</option>
+    <option value="wav">WAV · 16-bit</option>
+    <option value="wav24">WAV · 24-bit</option>
+    <option value="mp3">MP3 · 320 kbps</option>
+    <option value="mp3-256">MP3 · 256 kbps</option>
+    <option value="mp3-192">MP3 · 192 kbps</option>
+    <option value="mp3-128">MP3 · 128 kbps</option>
+    <option value="ogg">OGG · Vorbis</option>
+  </select>
+  <button id="save" disabled>Save</button>
+</div>
+</article>
+<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+  <div class="dialog">
+    <div class="titlebar"><span id="dlg-title">SpotiDL</span><button id="dlg-x" type="button" aria-label="Close">×</button></div>
+    <div class="dlg-body"><svg width="32" height="32"><use href="#disc"/></svg><p id="dlg-text"></p></div>
+    <div id="dlg-progress" class="dlg-progress" role="progressbar" aria-label="Downloading"></div>
+    <div class="dlg-buttons"><button id="dlg-ok" type="button">OK</button><button id="dlg-cancel" type="button">Cancel</button></div>
+  </div>
+</div>
+</main><script src="/app.js"></script></html>

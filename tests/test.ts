@@ -1,6 +1,6 @@
 // Live smoke test for the web app. Requires a running server (npm start),
 // network access, Google Chrome and Node.js 22.6+ (to run TypeScript directly).
-// Usage: node test.ts [port]
+// Usage: node tests/test.ts [port]
 
 import { chromium } from "playwright"
 import assert from "node:assert/strict"
@@ -10,7 +10,7 @@ import os from "node:os"
 const port = process.argv[2] ?? "8765"
 const base = "http://127.0.0.1:" + port
 const trackUrl = "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
-const tempDirs = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith("spotidl-"))
+const tempDirs = () => fs.readdirSync(os.tmpdir()).filter(name => name.startsWith("spotgrab-"))
 
 async function main() {
   const browser = await chromium.launch({ channel: "chrome" })

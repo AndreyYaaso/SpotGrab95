@@ -22,6 +22,8 @@ See [Playlist pages](#playlist-pages) for lists longer than 100 tracks.
 
 With Docker or `npm start`, SpotGrab95 runs locally at **[http://127.0.0.1:8765/](http://127.0.0.1:8765/)**.
 
+Prefer the terminal? [Install the CLI](#install-the-spotgrab-command) to run `spotgrab` from any folder.
+
 ## Tech stack
 
 | Layer | Tools and responsibilities |
@@ -90,7 +92,7 @@ directory. Docker builds both parts and includes Python for yt-dlp.
    - *Download ready: filename* — **Save** hands the file to the browser, **Cancel**
      discards it.
 5. A single track is saved as `<Artist> - <Title>.<ext>`; multiple tracks go into
-   `SpotiDL.zip`.
+   `SpotGrab95.zip`.
 
 Temporary files live in the OS temp directory (e.g. `%TEMP%\spotgrab-*` on Windows,
 `/tmp/spotgrab-*` on Linux) and are removed after the file is sent or the request is
@@ -122,6 +124,7 @@ are per page. Imported JSON stays in the browser while browsing.
 | `internal/youtube/` | Search, candidate ranking and URL validation |
 | `internal/media/` | Format presets, conversion and metadata tags |
 | `internal/process/` | External processes and cancellation on Windows and Unix |
+| `internal/install/` | `spotgrab install` / `uninstall`: builds the CLI, installs it and updates PATH |
 | `web/index.html` and `web/css/style.css` | Markup and styles |
 | `web/src/` | TypeScript entry point, API calls, playlist pages, authentication and UI helpers |
 | `tests/` | All Go tests, the playlist benchmark and the Playwright browser test (`test.ts`) |
@@ -147,20 +150,82 @@ cache headers.
 
 ## CLI
 
-The CLI shares the Go engine with the web server. Run these commands from the project folder.
+The CLI shares the Go engine with the web server and downloads one track per target.
+Playlist links are rejected in the terminal; use the web UI (`spotgrab serve`) for playlists.
+
+### Install the `spotgrab` command
+
+You need Go 1.24+ to build the CLI. For media processing, install `yt-dlp` and
+`ffmpeg` separately and make sure both are on your `PATH`. The installer checks
+for them. The standalone CLI works without Node.js, Docker or a running web server.
+
+If you already have the repository, run only the last command from its root.
+
+```bash
+git clone https://github.com/AndreyYaaso/SpotGrab95.git
+cd SpotGrab95
+go run ./cmd/spotgrab install
+```
+
+The installer adds the executable's folder to your user `PATH`.
+
+| Platform | Default executable |
+|---|---|
+| Windows | `%LOCALAPPDATA%\Programs\SpotGrab95\spotgrab.exe` |
+| Linux and macOS | `~/.local/bin/spotgrab` |
+
+Open a new terminal in any folder and verify the installation.
+
+```bash
+spotgrab --version
+spotgrab --help
+```
+
+If PowerShell can't find `spotgrab`, restart the terminal app and run
+`Get-Command spotgrab`. To check the default installation directly, run
+`& "$env:LOCALAPPDATA\Programs\SpotGrab95\spotgrab.exe" --version`.
+
+### Use the installed CLI
+
+By default, `downloads` is created in the folder where you run the command.
+Use `-o` with an absolute path to save files in the same place every time.
+
+```bash
+# pick one of the 4 suggested YouTube variants
+spotgrab "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT" -f mp3
+
+# skip the question and take the best match
+spotgrab "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT" -f mp3 --best
+
+# choose an output folder
+spotgrab "https://open.spotify.com/track/..." -f flac -o ~/Music
+```
+
+### Update or uninstall
+
+After updating your local source tree, run `go run ./cmd/spotgrab install`
+again from the repository root to rebuild and replace the installed command.
+
+To remove the CLI, run `spotgrab uninstall`. On Windows, if the executable
+is in use, close it and run `go run ./cmd/spotgrab uninstall` from the repository root.
+
+| Installer option | Purpose |
+|---|---|
+| `--bin-dir DIR` | Choose a custom install folder. Pass the same folder when uninstalling. |
+| `--src DIR` | Build from a different source directory. |
+| `--no-path` | Leave your user `PATH` unchanged during installation. |
+
+### Run from the source tree
 
 ```bash
 # default: best video (max resolution) + best audio, mp4
 go run ./cmd/spotgrab "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
 
-# audio only
+# audio only, then choose one of the 4 suggested variants
 go run ./cmd/spotgrab "https://open.spotify.com/track/..." -f mp3
 go run ./cmd/spotgrab "https://open.spotify.com/track/..." -f opus
 
-# pick manually from the top 5 candidates
-go run ./cmd/spotgrab "https://open.spotify.com/track/..." --choose
-
-# multiple tracks and a custom output folder
+# multiple single tracks and a custom output folder
 go run ./cmd/spotgrab "spotify:track:..." "https://open.spotify.com/intl-ru/track/..." -o ~/Music
 
 # see what matches without downloading
@@ -169,6 +234,10 @@ go run ./cmd/spotgrab "https://open.spotify.com/track/..." --dry-run --show-cand
 # a plain text query also works
 go run ./cmd/spotgrab "Rick Astley - Never Gonna Give You Up"
 ```
+
+When a track is found, the CLI prints the top 4 YouTube variants and asks which one to
+download: press `1`–`4`, Enter for the best match, or `q` to cancel. `--best` picks the
+top match without asking. Without input (for example in a pipe) the top match is used.
 
 Files are saved to `./downloads/<Artist> - <Title>.<ext>` (`-o` or `--outdir` changes the
 folder; any path works, e.g. `-o ~/Music`).
@@ -190,7 +259,8 @@ folder; any path works, e.g. `-o ~/Music`).
 |---|---|
 | `-f, --format {best,mp3,m4a,opus,flac,video}` | output format (default `best`) |
 | `-o, --outdir DIR` | output folder (default `./downloads`) |
-| `--choose` | show the top 5 candidates and pick manually |
+| `--choose` | pick one of the 4 variants interactively (default) |
+| `--best` | take the top match without asking |
 | `--show-candidates` | show all candidates with scores |
 | `--dry-run` | find and print the selection without downloading |
 | `--force` | re-download even if the file already exists |
@@ -218,7 +288,7 @@ folder; any path works, e.g. `-o ~/Music`).
 
 ## Tests and CI
 
-After `npm ci`, run `npm test` to build the client and run the six Go tests.
+After `npm ci`, run `npm test` to build the client and run the Go tests.
 The tests use local fixtures. Install FFmpeg to include audio conversion.
 
 | Test | What it checks |
@@ -229,6 +299,7 @@ The tests use local fixtures. Install FFmpeg to include audio conversion.
 | `TestConversion` | Encoding and decoding a synthetic tone with all eight web presets |
 | `TestParallelOrder` | Worker limit and ZIP order when tracks finish out of order |
 | `TestParallelFailure` | Cancellation and cleanup of running workers after an export fails |
+| `TestEnvPath`, `TestFindSourceRoot`, `TestBanner` | `spotgrab install` helpers: PATH list editing, source tree lookup and the install banner |
 
 ### Additional checks
 

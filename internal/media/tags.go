@@ -92,13 +92,22 @@ func tagFile(ctx context.Context, path string, t model.Track) string {
 			stream = "1"
 		}
 		args = append(args, "-map", "1:v", "-disposition:v:"+stream, "attached_pic")
+	} else if ext == ".opus" || ext == ".ogg" {
+		// Ogg containers cannot carry a video/thumbnail stream next to Opus;
+		// yt-dlp may have embedded the YouTube thumbnail, so copy audio only.
+		args = append(args, "-map", "0:a")
 	} else {
 		args = append(args, "-map", "0")
 	}
 	args = append(args, "-c", "copy", "-map_metadata", "0")
+	meta := "-metadata"
+	if ext == ".opus" || ext == ".ogg" {
+		// Ogg keeps comments per stream; global -metadata is ignored there.
+		meta = "-metadata:s:a:0"
+	}
 	for k, v := range tags(t, info) {
 		if v != "" {
-			args = append(args, "-metadata", k+"="+v)
+			args = append(args, meta, k+"="+v)
 		}
 	}
 	if _, err := process.Run(ctx, "ffmpeg", append(args, dst)...); err != nil {

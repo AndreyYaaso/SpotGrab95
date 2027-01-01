@@ -359,7 +359,7 @@ save.onclick = async () => {
   const ext = format.value.split("-")[0].replace("wav24", "wav")
   const filename = batch.length === 1
     ? (batch[0].artist+" - "+batch[0].title).replace(/[\\/:*?"<>|]/g, "_").slice(0,160)+"."+ext
-    : "SpotiDL.zip"
+    : "SpotGrab95.zip"
   statusLine.classList.remove("error")
   statusLine.textContent = ""
   busy = link.disabled = format.disabled = true

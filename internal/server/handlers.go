@@ -134,7 +134,7 @@ func (s Server) save(w http.ResponseWriter, r *http.Request) {
 	if len(req.Tracks) == 1 {
 		path, err = s.exportOne(r.Context(), req.Tracks[0], root, f)
 	} else {
-		name, mtype = "SpotiDL.zip", "application/zip"
+		name, mtype = "SpotGrab95.zip", "application/zip"
 		path = filepath.Join(root, name)
 		err = s.Archive(r.Context(), req.Tracks, root, path, f)
 	}

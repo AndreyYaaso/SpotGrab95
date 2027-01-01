@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"spotgrab95/internal/install"
 	"spotgrab95/internal/media"
 	"spotgrab95/internal/model"
 	"spotgrab95/internal/process"
@@ -23,11 +24,14 @@ import (
 
 type options struct {
 	media.Engine
-	format, out              string
-	choose, show, dry, force bool
-	limit                    int
-	reader                   *bufio.Scanner
+	format, out                    string
+	choose, best, show, dry, force bool
+	limit                          int
+	reader                         *bufio.Scanner
 }
+
+// maxVariants is how many YouTube variants are offered in the terminal.
+const maxVariants = 4
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -38,6 +42,12 @@ func main() {
 	}
 }
 func execute(ctx context.Context, args []string) error {
+	if len(args) > 0 && args[0] == "install" {
+		return install.Command(ctx, args[1:])
+	}
+	if len(args) > 0 && args[0] == "uninstall" {
+		return install.Command(ctx, append([]string{"--uninstall"}, args[1:]...))
+	}
 	if len(args) > 0 && args[0] == "serve" {
 		bind := "127.0.0.1"
 		if len(args) == 2 && args[1] == "--container" {
@@ -48,6 +58,8 @@ func execute(ctx context.Context, args []string) error {
 	o := options{reader: bufio.NewScanner(os.Stdin)}
 	fs := flag.NewFlagSet("spotgrab", flag.ContinueOnError)
 	fs.Usage = func() {
+		fmt.Fprintln(fs.Output(), "spotgrab install [--bin-dir DIR] [--src DIR] [--no-path]")
+		fmt.Fprintln(fs.Output(), "spotgrab uninstall [--bin-dir DIR]")
 		fmt.Fprintln(fs.Output(), "spotgrab serve | spotgrab [options] TARGET ...")
 		fs.PrintDefaults()
 	}
@@ -57,7 +69,8 @@ func execute(ctx context.Context, args []string) error {
 	for _, k := range []string{"o", "outdir"} {
 		fs.StringVar(&o.out, k, "downloads", "output folder")
 	}
-	fs.BoolVar(&o.choose, "choose", false, "select a match interactively")
+	fs.BoolVar(&o.choose, "choose", false, "pick one of the 4 variants interactively (default)")
+	fs.BoolVar(&o.best, "best", false, "use the top match without asking")
 	fs.BoolVar(&o.show, "show-candidates", false, "print ranked candidates")
 	fs.BoolVar(&o.dry, "dry-run", false, "show matches only")
 	fs.BoolVar(&o.force, "force", false, "replace existing output")
@@ -108,6 +121,9 @@ func execute(ctx context.Context, args []string) error {
 	if o.limit < 1 || o.limit > 100 {
 		return errors.New("limit must be 1..100")
 	}
+	fmt.Fprintln(os.Stdout)
+	fmt.Fprintln(os.Stdout, install.Banner)
+	fmt.Fprintln(os.Stdout)
 	if *cookies != "" {
 		o.Cookies = append(o.Cookies, "--cookies", *cookies)
 	}
@@ -123,6 +139,9 @@ func execute(ctx context.Context, args []string) error {
 			failures = append(failures, fmt.Errorf("%s: %w", target, err))
 		}
 	}
+	fmt.Fprintln(os.Stdout)
+	fmt.Fprintln(os.Stdout, install.Banner)
+	fmt.Fprintln(os.Stdout)
 	return errors.Join(failures...)
 }
 func (o options) process(ctx context.Context, target string) error {
@@ -142,7 +161,7 @@ func (o options) process(ctx context.Context, target string) error {
 				return err
 			}
 			if kind != "track" {
-				return errors.New("use the web UI for playlists")
+				return errors.New("only a single track can be downloaded from the terminal; playlists are supported in the web UI (spotgrab serve)")
 			}
 			rows, err := spotify.Metadata(ctx, kind, id)
 			if err != nil {
@@ -157,33 +176,42 @@ func (o options) process(ctx context.Context, target string) error {
 		if err != nil {
 			return err
 		}
-		if o.choose && !o.show {
-			matches = matches[:min(5, len(matches))]
-		}
-		if o.show || o.choose {
+		if o.show {
 			for i, c := range matches {
 				fmt.Printf("%d. %.3f %s (%s, %ds) %s\n", i+1, c.Score, c.Title, c.Channel, c.Seconds, c.URL)
 			}
 		}
+		variants := matches[:min(maxVariants, len(matches))]
 		idx := 0
-		if o.choose {
-			for {
-				fmt.Print("Choice [1], q to skip: ")
-				if !o.reader.Scan() {
-					return o.reader.Err()
+		if !o.dry && !o.best {
+			if !o.show {
+				fmt.Printf("Choose a YouTube variant for %s:\n", trackLabel(t))
+				for i, c := range variants {
+					fmt.Printf("  %d. %.3f %s (%s, %ds)\n     %s\n", i+1, c.Score, c.Title, c.Channel, c.Seconds, c.URL)
 				}
-				answer := strings.TrimSpace(o.reader.Text())
-				if answer == "q" || answer == "quit" {
+			}
+			for {
+				fmt.Printf("Variant [1-%d], Enter = 1, q = cancel: ", len(variants))
+				if !o.reader.Scan() {
+					if err := o.reader.Err(); err != nil {
+						return err
+					}
+					break // no input: keep the top match
+				}
+				answer := strings.ToLower(strings.TrimSpace(o.reader.Text()))
+				if answer == "q" || answer == "quit" || answer == "exit" {
+					fmt.Println("Cancelled.")
 					return nil
 				}
 				if answer == "" {
 					break
 				}
 				n, err := strconv.Atoi(answer)
-				if err == nil && n > 0 && n <= len(matches) {
+				if err == nil && n >= 1 && n <= len(variants) {
 					idx = n - 1
 					break
 				}
+				fmt.Printf("Enter a number from 1 to %d, or q to cancel.\n", len(variants))
 			}
 		}
 		t.URL = matches[idx].URL
@@ -233,4 +261,14 @@ func (o options) process(ctx context.Context, target string) error {
 		fmt.Println("Saved:", dest)
 	}
 	return err
+}
+
+func trackLabel(t model.Track) string {
+	if t.Artist != "" && t.Title != "" {
+		return t.Artist + " - " + t.Title
+	}
+	if t.Title != "" {
+		return t.Title
+	}
+	return t.Artist
 }

@@ -1,0 +1,108 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SpotiDL — Track Manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;padding:12px;background:#515171;font:16px "Trebuchet MS",Arial,sans-serif;color:#101010}
+main{width:min(800px,100%);min-width:0;background:#aeaaae;border:1px solid black;box-shadow:0 0 15px black}
+header{background:black;color:white;text-align:center;font:bold 13px/21px Arial;border:1px outset #999}
+h1{display:flex;align-items:center;margin:22px 18px 16px;font:bold 48px Arial;text-shadow:0 4px 4px #666;color:black;letter-spacing:-2px}
+h1 svg{margin-right:12px;filter:drop-shadow(2px 3px 2px #666)}h1 span{color:white}
+h2{font-size:26px;margin:18px 0 8px}
+article{padding:0 18px 18px;}p{line-height:1.45;margin:8px 0 14px}
+button{font:13px Arial;background:silver;color:black;border:0;border-radius:0;padding:7px 15px;cursor:pointer;box-shadow:inset 1px 1px white,inset -1px -1px black,inset 2px 2px #dfdfdf,inset -2px -2px gray}
+button:active:enabled{box-shadow:inset 1px 1px black,inset 2px 2px gray,inset -1px -1px white;transform:translateY(1px)}
+button:focus-visible{outline:1px dotted black;outline-offset:-5px}
+button:disabled{cursor:default;color:#737373;text-shadow:1px 1px white}
+.flex{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.spacer{flex:1}
+form{margin:12px 0}form button{min-width:88px}input[type=url],select{font:14px Arial;padding:7px;background:#fff;border:1px solid #515151;border-radius:0}
+input[type=url]{flex:1;min-width:120px}
+svg{vertical-align:middle}button svg{margin-right:6px}
+#list{background:#d2d0d2;border:1px solid #555;max-height:44vh;overflow:auto;margin:12px 0}
+.head,.row label{display:grid;grid-template-columns:46% 38% 16%;align-items:center}
+.head{position:sticky;top:0;background:#545854;color:#eee;font-size:14px;font-weight:bold}
+.head span,.row label>*{padding:6px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head span+span{border-left:1px solid #999}
+.row{font-size:14px;border-bottom:1px solid #b2afb2}.row label{cursor:pointer}
+.row:hover,.row:focus-within{background:#aecaae}.row input{vertical-align:middle;margin:0 7px 0 0}.row select{width:96%;margin:2px 2% 8px}
+.empty{text-align:center;padding:36px 12px;color:#424242}
+@media(max-width:560px){article{padding:0 10px 12px}form label{display:none}.head,.row label{grid-template-columns:45% 33% 22%}button{padding:7px 10px}#info{flex-basis:100%}h1{font-size:40px}body{font-size:14px}}
+[hidden]{display:none!important}form input{width:100%}.missing{color:#632322}#notice{font-size:14px;margin:10px 0;color:#502000}
+#multi{margin-top:16px}.bottom{margin-top:18px}
+#save{font-weight:bold;min-width:94px}
+#info{font-size:14px}
+.row:has(input:checked){background:#c1d1be}
+.missing label{cursor:default;color:#535058}
+form label{font-weight:bold}
+#status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#status.error{position:static;clip-path:none;font-size:14px;color:#632322}
+.bottom{justify-content:flex-end}
+#results:not([hidden]) + .bottom{margin-top:0}
+#info:empty{display:none}
+@media(max-height:520px){h1{font-size:30px;margin:6px 18px}h1 svg{width:34px;height:34px}form{margin:6px 0}#multi{margin-top:4px}}
+#modal{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.35)}
+.dialog{width:min(390px,100%);background:#c0c0c0;border:1px solid black;box-shadow:inset 1px 1px #dfdfdf,inset -1px -1px #404040,inset 2px 2px white,inset -2px -2px gray,0 0 15px black;font:13px Arial;color:black}
+.titlebar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 3px 0;padding:3px 4px;background:black;color:white;font:bold 13px Arial;user-select:none}
+.titlebar button{min-width:18px;height:18px;padding:0;font:bold 12px/1 Arial}
+.dlg-body{display:flex;align-items:center;gap:12px;padding:16px 14px 12px}
+.dlg-body svg{flex:0 0 32px}
+#dlg-text{margin:0;line-height:1.45;word-break:break-word}
+.dlg-progress{position:relative;height:14px;margin:0 14px;background:#fff;border:1px solid #808080;box-shadow:inset 1px 1px black;overflow:hidden}
+.dlg-progress::after{content:"";position:absolute;top:2px;left:0;width:30%;height:8px;background:black;animation:dlg-slide 1.1s linear infinite}
+@keyframes dlg-slide{from{left:-30%}to{left:100%}}
+.dlg-buttons{display:flex;justify-content:center;gap:10px;padding:14px}
+.dlg-buttons button{min-width:78px}
+.variants{margin:0 0 8px 26px;padding:6px 8px;background:#d2d0d2;border:1px solid #808080;font:13px Arial;display:flex;flex-direction:column;gap:4px}
+.variants>button{align-self:flex-start;min-width:0}
+.cand{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:2px 4px}
+.cand input[type=radio]{margin:0}
+.cand a{color:#0000ee;text-decoration:underline;cursor:pointer;word-break:break-word}
+.cand a:visited{color:#551a8b}
+.cand.picked{background:#c1d1be}
+.cand-info{color:#3a3a3a;font-size:12px}
+</style>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="disc" viewBox="0 0 32 32"><g stroke="black" stroke-width="1" shape-rendering="crispEdges"><circle cx="13" cy="18" r="12" fill="#aaa"/><circle cx="12" cy="17" r="11" fill="#eee"/><path fill="#00ffff" stroke="none" d="M12 17L2 13L7 8Z M12 17L22 21L18 26Z"/><path fill="#ff80ff" stroke="none" d="M12 17L7 26L3 23Z M12 17L17 8L21 11Z"/><circle cx="12" cy="17" r="3" fill="white"/><path fill="#000080" d="M18 6L30 2V19Q30 23 24 22Q20 19 27 17V8L21 10V23Q20 27 14 26Q11 22 18 21Z"/></g></symbol>
+</defs></svg>
+<main><header>SpotiDL — Track Manager</header>
+<h1><svg width="56" height="56"><use href="#disc"/></svg>Spoti<span>DL</span></h1>
+<article>
+<form class="flex">
+  <label for="url">Spotify URL</label>
+  <input id="url" type="url" required placeholder="Paste a track or playlist link" aria-label="Spotify URL">
+</form>
+<span id="status" role="status"></span>
+<section id="results" hidden>
+  <div id="multi" class="flex" hidden>
+    <button id="all">Select available</button>
+    <button id="none">Clear selection</button><span id="info"></span>
+  </div>
+  <div id="notice" hidden></div>
+  <div id="list">
+    <div class="head"><span>Track</span><span>Artist</span><span>Length</span></div>
+    <div id="rows"></div>
+  </div>
+</section>
+<div class="flex bottom">
+  <span class="spacer"></span>
+  <label for="format">Format</label>
+  <select id="format">
+    <option value="flac">FLAC</option>
+    <option value="wav">WAV · 16-bit</option>
+    <option value="wav24">WAV · 24-bit</option>
+    <option value="mp3">MP3 · 320 kbps</option>
+    <option value="mp3-256">MP3 · 256 kbps</option>
+    <option value="mp3-192">MP3 · 192 kbps</option>
+    <option value="mp3-128">MP3 · 128 kbps</option>
+    <option value="ogg">OGG · Vorbis</option>
+  </select>
+  <button id="save" disabled>Save</button>
+</div>
+</article>
+<div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+  <div class="dialog">
+    <div class="titlebar"><span id="dlg-title">SpotiDL</span><button id="dlg-x" type="button" aria-label="Close">×</button></div>
+    <div class="dlg-body"><svg width="32" height="32"><use href="#disc"/></svg><p id="dlg-text"></p></div>
+    <div id="dlg-progress" class="dlg-progress" role="progressbar" aria-label="Downloading"></div>
+    <div class="dlg-buttons"><button id="dlg-ok" type="button">OK</button><button id="dlg-cancel" type="button">Cancel</button></div>
+  </div>
+</div>
+</main><script src="/app.js"></script></html>

@@ -1,0 +1,8 @@
+*
+!package.json
+!package-lock.json
+!requirements.txt
+!webapp.py
+!spotidl.py
+!index.html
+!app.ts

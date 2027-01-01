@@ -1,0 +1,5 @@
+yt-dlp>=2025.1.1
+# опционально: теги и обложка из Spotify (без mutagen yt-dlp вшивает теги/превью с YouTube)
+mutagen>=1.47.0
+fastapi>=0.103.2
+uvicorn>=0.23

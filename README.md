@@ -3,10 +3,21 @@
 > **Note:** this project is fully vibe-coded. It works and has been tested, but it comes
 > with no guarantees — review the code before relying on it.
 
+<p align="center">
+  <img width="861" height="436" alt="image" src="https://github.com/user-attachments/assets/04032634-8236-4bd1-b5dc-43d4f86c1cd7" />
+</p>
+
+<p align="center">
+  <img width="791" height="722" alt="image" src="https://github.com/user-attachments/assets/08880b55-396e-4851-87f3-d6399086c3cb" />
+</p>
+
+
 Paste a Spotify track (or playlist) link, get the audio in the format you choose.
 Everything runs locally: a small FastAPI server and a TypeScript UI, with `yt-dlp` and
 `ffmpeg` doing the actual search and download. No third-party APIs or API keys are
 required — only the public Spotify pages (embed / oEmbed) and YouTube.
+
+**Local address:** Whether you use Docker Compose or `npm start`, SpotGrab95 runs on your computer at **[http://127.0.0.1:8765/](http://127.0.0.1:8765/)**.
 
 ## Running with Docker Compose
 
